@@ -1,4 +1,4 @@
-﻿//
+//
 // The MIT License (MIT)
 //
 // Copyright (c) 2019-2020 EAIBOT. All rights reserved.
@@ -48,6 +48,7 @@
 #include <core/common/DriverInterface.h>
 #include <string>
 #include <map>
+#include <vector>
 
 
 class YDLIDAR_API CYdLidar {
@@ -164,6 +165,32 @@ class YDLIDAR_API CYdLidar {
   void enableGlassNoise(bool e=true);
 
   /**
+   * @brief 是否启用点云异常检查
+   * @param[in] e true启用，false关闭
+   * @return 无
+   */
+  void enablePointCloudCheck(bool e=true);
+
+  /**
+   * @brief 设置点云异常检查的帧数（连续相邻帧比较次数）
+   * @param[in] frames 检查帧数，小于1时按1处理
+   * @return 无
+   */
+  void setPointCloudCheckFrames(int frames);
+
+  /**
+   * @brief 获取点云异常检查是否启用
+   * @return true已启用，false未启用
+   */
+  bool isPointCloudCheckEnabled() const;
+
+  /**
+   * @brief 获取点云异常检查帧数
+   * @return 检查帧数
+   */
+  int getPointCloudCheckFrames() const;
+
+  /**
    * @brief 获取用户版本（目前只针对三角雷达）
    * @param[out] version 用户版本
    * @return 成功返回true，否则返回false
@@ -275,14 +302,26 @@ class YDLIDAR_API CYdLidar {
   bool isRangeValid(double reading) const;
 
   /**
-    * @brief Whether the current LiDAR point is ignored
+   * @brief Whether the current LiDAR point is ignored
     * @param angle    current LiDAR point angle
     * @return true if within ignore array, otherwise false.
     */
   bool isRangeIgnore(double angle) const;
 
   /**
-    * @brief handle single-channel LiDAR device information
+   * @brief 比较当前帧与上一帧点云，并更新点云异常状态
+   * @param[in] scan 当前帧点云
+   * @return 当前点云是否异常
+   */
+  bool checkPointCloudAbnormal(const LaserScan &scan);
+
+  /**
+   * @brief 清空点云异常检查的历史数据
+   */
+  void resetPointCloudCheckState();
+
+  /**
+   * @brief handle single-channel LiDAR device information
     * @note Start LiDAR successfully, handle single channel LiDAR
     * Device Information
     */
@@ -360,6 +399,12 @@ class YDLIDAR_API CYdLidar {
   float m_SampleRate;                 ///< LiDAR sample rate
   int m_SampleRatebyD1;             ///< LiDAR sample rate by d1
   int m_AbnormalCheckCount;         ///< LiDAR abnormal count
+  bool m_PointCloudCheck;           ///< 是否启用点云异常检查
+  int m_PointCloudCheckFrames;      ///< 点云异常检查帧数
+  bool m_PointCloudAbnormal;        ///< 当前点云是否异常
+  bool m_PointCloudHasPrevious;     ///< 是否已有上一帧点云
+  std::vector<float> m_PointCloudLastRanges;  ///< 上一帧点云距离
+  std::vector<bool> m_PointCloudChangeHistory; ///< 相邻帧变化结果
 
   float m_MaxAngle;                 ///< LiDAR maximum angle
   float m_MinAngle;                 ///< LiDAR minimum angle
@@ -402,5 +447,3 @@ YDLIDAR_API std::map<std::string, std::string> lidarPortList();
 YDLIDAR_API void printLogo();
 
 }
-
-

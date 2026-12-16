@@ -68,6 +68,7 @@ typedef enum {
   LidarPropSampleRate,/**< lidar sample rate */
   LidarPropAbnormalCheckCount,/**< abnormal maximum check times */
   LidarPropIntenstiyBit,/**< lidar intensity bit count */
+  LidarPropPointCloudCheckFrames,/**< point cloud abnormal check frame count */
   /* float properties */
   LidarPropMaxRange = 20,/**< lidar maximum range */
   LidarPropMinRange,/**< lidar minimum range */
@@ -83,6 +84,7 @@ typedef enum {
   LidarPropIntenstiy,/**< lidar intensity flag */
   LidarPropSupportMotorDtrCtrl,/**< lidar support motor Dtr ctrl flag */
   LidarPropSupportHeartBeat,/**< lidar support heartbeat flag */
+  LidarPropPointCloudCheck,/**< enable point cloud abnormal check */
 } LidarProperty;
 
 /// lidar instance
@@ -102,6 +104,7 @@ typedef enum {
   NotBufferError,
   TrembleError,
   LaserFailureError,
+  PointCloudError,/**< point cloud abnormal error */
 } DriverError;
 
 #pragma pack(1)

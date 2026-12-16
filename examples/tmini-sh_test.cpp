@@ -95,27 +95,30 @@ int main(int argc, char *argv[])
   laser.setlidaropt(LidarPropIntenstiyBit, &optval, sizeof(int));
 
   //////////////////////bool property/////////////////
-  /// fixed angle resolution
+  // fixed angle resolution
   bool b_optvalue = true;
   laser.setlidaropt(LidarPropFixedResolution, &b_optvalue, sizeof(bool));
   b_optvalue = false;
-  /// rotate 180
+  // rotate 180
   laser.setlidaropt(LidarPropReversion, &b_optvalue, sizeof(bool));
-  /// Counterclockwise
+  // Counterclockwise
   laser.setlidaropt(LidarPropInverted, &b_optvalue, sizeof(bool));
   b_optvalue = true;
   laser.setlidaropt(LidarPropAutoReconnect, &b_optvalue, sizeof(bool));
-  /// one-way communication
+  // one-way communication
   laser.setlidaropt(LidarPropSingleChannel, &isSingleChannel, sizeof(bool));
-  /// intensity
+  // intensity
   b_optvalue = true;
   laser.setlidaropt(LidarPropIntenstiy, &b_optvalue, sizeof(bool));
-  /// Motor DTR
+  // Motor DTR
   b_optvalue = false;
   laser.setlidaropt(LidarPropSupportMotorDtrCtrl, &b_optvalue, sizeof(bool));
-  /// HeartBeat
+  // HeartBeat
   b_optvalue = false;
   laser.setlidaropt(LidarPropSupportHeartBeat, &b_optvalue, sizeof(bool));
+  // abnormal
+  b_optvalue = true;
+  laser.setlidaropt(LidarPropPointCloudCheck, &b_optvalue, sizeof(bool));
 
   //////////////////////float property/////////////////
   /// unit: °
@@ -168,10 +171,10 @@ int main(int argc, char *argv[])
   {
     if (laser.doProcessSimple(scan))
     {
-      info("[%u] points [%.02f(%.02f)]Hz",
-              (unsigned int)scan.points.size(),
-              scan.scanFreq,
-              1.0 / scan.config.scan_time);
+//      info("[%u] points [%.02f(%.02f)]Hz",
+//              (unsigned int)scan.points.size(),
+//              scan.scanFreq,
+//              1.0 / scan.config.scan_time);
       // for (size_t i = 0; i < scan.points.size(); ++i)
       // {
       //   const LaserPoint &p = scan.points.at(i);

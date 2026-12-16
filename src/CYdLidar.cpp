@@ -45,6 +45,13 @@ using namespace ydlidar::core;
 using namespace ydlidar::core::common;
 using namespace ydlidar::core::math;
 
+namespace {
+//点云距离变化阈值：5cm
+const float kPointCloudChangeThreshold = 0.05f;
+//一帧中有效点变化比例阈值：90%
+const size_t kPointCloudFrameChangeRatioNum = 9;
+const size_t kPointCloudFrameChangeRatioDen = 10;
+}
 
 CYdLidar::CYdLidar() : lidarPtr(nullptr)
 {
@@ -65,6 +72,10 @@ CYdLidar::CYdLidar() : lidarPtr(nullptr)
   m_FixedSize = 720;
   frequencyOffset = 0.4f;
   m_AbnormalCheckCount = 2;
+  m_PointCloudCheck = false;
+  m_PointCloudCheckFrames = 5;
+  m_PointCloudAbnormal = false;
+  m_PointCloudHasPrevious = false;
   Major = 0;
   Minjor = 0;
   m_IgnoreArray.clear();
@@ -246,6 +257,30 @@ bool CYdLidar::setlidaropt(int optname, const void *optval, int optlen)
     m_AbnormalCheckCount = *(int *)(optval);
     break;
 
+  case LidarPropPointCloudCheckFrames:
+  {
+    int frames = *(int *)(optval);
+    if (frames < 1)
+      frames = 1;
+    if (m_PointCloudCheckFrames != frames)
+    {
+      m_PointCloudCheckFrames = frames;
+      resetPointCloudCheckState();
+    }
+    break;
+  }
+
+  case LidarPropPointCloudCheck:
+  {
+    bool enable = *(bool *)(optval);
+    if (m_PointCloudCheck != enable)
+    {
+      m_PointCloudCheck = enable;
+      resetPointCloudCheckState();
+    }
+    break;
+  }
+
   default:
     ret = false;
     break;
@@ -396,6 +431,14 @@ bool CYdLidar::getlidaropt(int optname, void *optval, int optlen)
     memcpy(optval, &m_AbnormalCheckCount, optlen);
     break;
 
+  case LidarPropPointCloudCheckFrames:
+    memcpy(optval, &m_PointCloudCheckFrames, optlen);
+    break;
+
+  case LidarPropPointCloudCheck:
+    memcpy(optval, &m_PointCloudCheck, optlen);
+    break;
+
   default:
     ret = false;
     break;
@@ -494,6 +537,7 @@ bool CYdLidar::turnOn()
   lidarPtr->setAutoReconnect(m_AutoReconnect);
   lastStamp = 0;
   lidarPtr->setDriverError(NoError); //重置错误
+  resetPointCloudCheckState(); //清空点云异常检查历史
   info("Lidar has started!");
   return true;
 }
@@ -783,6 +827,14 @@ bool CYdLidar::doProcessSimple(LaserScan &outscan)
 
     outscan.scanFreq = scanfrequency;
     outscan.sampleRate = m_SampleRate;
+
+    if (m_PointCloudCheck && checkPointCloudAbnormal(outscan))
+    {
+      outscan.points.clear();
+      outscan.size = 0;
+      return false;
+    }
+
     return true;
   }
   else
@@ -870,6 +922,36 @@ void CYdLidar::enableGlassNoise(bool e)
   m_GlassNoise = e;
 }
 
+void CYdLidar::enablePointCloudCheck(bool e)
+{
+  if (m_PointCloudCheck != e)
+  {
+    m_PointCloudCheck = e;
+    resetPointCloudCheckState();
+  }
+}
+
+void CYdLidar::setPointCloudCheckFrames(int frames)
+{
+  if (frames < 1)
+    frames = 1;
+  if (m_PointCloudCheckFrames != frames)
+  {
+    m_PointCloudCheckFrames = frames;
+    resetPointCloudCheckState();
+  }
+}
+
+bool CYdLidar::isPointCloudCheckEnabled() const
+{
+  return m_PointCloudCheck;
+}
+
+int CYdLidar::getPointCloudCheckFrames() const
+{
+  return m_PointCloudCheckFrames;
+}
+
 bool CYdLidar::getUserVersion(std::string &version)
 {
     if (!checkHardware())
@@ -954,6 +1036,113 @@ bool CYdLidar::isRangeIgnore(double angle) const
   }
 
   return ret;
+}
+
+void CYdLidar::resetPointCloudCheckState()
+{
+  m_PointCloudLastRanges.clear();
+  m_PointCloudHasPrevious = false;
+  m_PointCloudChangeHistory.clear();
+  m_PointCloudAbnormal = false;
+
+  if (lidarPtr && lidarPtr->getDriverError() == PointCloudError)
+  {
+    lidarPtr->setDriverError(NoError);
+  }
+}
+
+bool CYdLidar::checkPointCloudAbnormal(const LaserScan &scan)
+{
+  std::vector<float> currentRanges;
+  currentRanges.reserve(scan.points.size());
+
+  for (size_t i = 0; i < scan.points.size(); ++i)
+  {
+    currentRanges.push_back(scan.points[i].range);
+  }
+
+  //没有上一帧时只记录数据，不进行比较
+  if (!m_PointCloudHasPrevious)
+  {
+    m_PointCloudLastRanges.swap(currentRanges);
+    m_PointCloudHasPrevious = true;
+    return m_PointCloudAbnormal;
+  }
+
+  //只比较两帧中同序号且都有效的点
+  size_t pointCount = std::min(m_PointCloudLastRanges.size(),
+                               currentRanges.size());
+  size_t validCount = 0;
+  size_t changedCount = 0;
+
+  for (size_t i = 0; i < pointCount; ++i)
+  {
+    const float previousRange = m_PointCloudLastRanges[i];
+    const float currentRange = currentRanges[i];
+
+    if (previousRange <= 0.0f || currentRange <= 0.0f)
+      continue;
+
+    validCount++;
+    if (fabsf(previousRange - currentRange) > kPointCloudChangeThreshold)
+      changedCount++;
+  }
+
+  m_PointCloudLastRanges.swap(currentRanges);
+
+  //有效点中超过90%的点距离变化超过5cm，认为相邻两帧有变化
+  bool frameChanged = validCount > 0 &&
+    changedCount * kPointCloudFrameChangeRatioDen >
+    validCount * kPointCloudFrameChangeRatioNum;
+
+  m_PointCloudChangeHistory.push_back(frameChanged);
+  while (m_PointCloudChangeHistory.size() >
+         static_cast<size_t>(m_PointCloudCheckFrames))
+  {
+    m_PointCloudChangeHistory.erase(m_PointCloudChangeHistory.begin());
+  }
+
+  bool abnormal = false;
+  int changedFrames = 0;
+
+  //累计检查帧数达到设置值后，超过一半的相邻帧有变化则认为点云异常
+  if (m_PointCloudChangeHistory.size() >=
+      static_cast<size_t>(m_PointCloudCheckFrames))
+  {
+    for (size_t i = 0; i < m_PointCloudChangeHistory.size(); ++i)
+    {
+      if (m_PointCloudChangeHistory[i])
+        changedFrames++;
+    }
+
+    abnormal = changedFrames > m_PointCloudCheckFrames / 2;
+  }
+
+  if (abnormal && !m_PointCloudAbnormal)
+  {
+    error("[YDLIDAR] %s",
+      DriverInterface::DescribeDriverError(PointCloudError));
+  }
+  else if (!abnormal && m_PointCloudAbnormal)
+  {
+    info("[YDLIDAR] Point cloud recovered");
+  }
+
+  m_PointCloudAbnormal = abnormal;
+
+  if (lidarPtr)
+  {
+    if (abnormal)
+    {
+      lidarPtr->setDriverError(PointCloudError);
+    }
+    else if (lidarPtr->getDriverError() == PointCloudError)
+    {
+      lidarPtr->setDriverError(NoError);
+    }
+  }
+
+  return abnormal;
 }
 
 bool CYdLidar::getDeviceInfoByPackage(const LaserDebug &debug)

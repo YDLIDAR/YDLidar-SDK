@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <map>
 #include <thread>
 #include <core/base/v8stdint.h>
@@ -166,6 +166,10 @@ namespace ydlidar
 
           case LaserFailureError:
             errorString = ("Laser Failure");
+            break;
+
+          case PointCloudError:
+            errorString = ("Point Cloud abnormal");
             break;
 
           default:
