@@ -186,6 +186,7 @@ void TiaLidarDriver::disconnect()
 
     dataDisconnect();
     configDisconnect();
+	m_isConnected = false;
 }
 
 result_t TiaLidarDriver::getHealth(device_health &health, uint32_t timeout)
@@ -228,44 +229,15 @@ result_t TiaLidarDriver::getDeviceInfo(device_info &di, uint32_t timeout)
     return ret;
 }
 
-// result_t TiaLidarDriver::start(bool force, uint32_t timeout)
-// {
-//     UNUSED(force);
-//     UNUSED(timeout);
+ result_t TiaLidarDriver::start(bool force, uint32_t timeout)
+ {
+     return startScan(force, timeout);
+ }
 
-//     result_t ret = RESULT_FAIL;
-
-//     if (m_isScanning)
-//         return RESULT_OK;
-
-//     if (!IS_OK(startScan()) &&
-//         !IS_OK(startScan()))
-//         return RESULT_FAIL;
-
-//     ret = startThread();
-
-//     return ret;
-// }
-
-// result_t TiaLidarDriver::stop()
-// {
-//     //标记防止自动重连
-//     if (isAutoconnting)
-//         isAutoconnting = false;
-
-//     //如果未开启扫描，则直接返回
-//     if (!isscanning())
-//         return RESULT_OK;
-//     m_isScanning = false;
-
-//     deleteThread();
-
-//     if (!IS_OK(stopScan()) &&
-//         !IS_OK(stopScan()))
-//         return RESULT_FAIL;
-
-//     return RESULT_OK;
-// }
+ result_t TiaLidarDriver::stop()
+ {
+     return stopScan();
+ }
 
 bool TiaLidarDriver::startThread()
 {
@@ -275,7 +247,7 @@ bool TiaLidarDriver::startThread()
       error("Fail to create data thread");
       return false;
     }
-    info("Create TIA thread 0x%X", m_thread->get_id());
+    info("Start TIA thread 0x%X", m_thread->get_id());
 
     // m_thread2 = new std::thread(&TiaLidarDriver::parseParamInfoThread, this);
     // if (!m_thread2)
@@ -310,10 +282,15 @@ result_t TiaLidarDriver::stopScan(uint32_t timeout)
         return RESULT_OK;
     m_isScanning = false;
 
+	//停止扫描
+	bool ret = true;
+	int count = 0;
+	do
+	{
+		ret = setParam(P_TIA_SCANTYPE, -1);
+	} while (!ret && count++ < 3);
+	
     deleteThread();
-
-    //停止扫描
-    bool ret = setParam(P_TIA_SCANTYPE, -1);
 
     return ret ? RESULT_OK : RESULT_FAIL;
 }
@@ -322,7 +299,7 @@ result_t TiaLidarDriver::startAutoScan(bool force, uint32_t timeout)
 {
     UNUSED(force);
     UNUSED(timeout);
-
+	//启动扫描
     bool ret = setParam(P_TIA_SCANTYPE, 0);
     return ret ? RESULT_OK : RESULT_FAIL;
 }
@@ -330,7 +307,6 @@ result_t TiaLidarDriver::startAutoScan(bool force, uint32_t timeout)
 result_t TiaLidarDriver::stopAutoScan(uint32_t timeout)
 {
     UNUSED(timeout);
-
     //停止扫描
     bool ret = setParam(P_TIA_SCANTYPE, -1);
     return ret ? RESULT_OK : RESULT_FAIL;
@@ -384,6 +360,7 @@ void TiaLidarDriver::deleteThread()
     }
     if (m_thread)
     {
+		info("Stop TIA thread 0x%X", m_thread->get_id());
       if (m_thread->joinable())
         m_thread->join();
       delete m_thread;

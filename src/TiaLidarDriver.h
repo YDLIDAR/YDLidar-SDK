@@ -127,12 +127,12 @@ public:
     virtual result_t getDeviceInfo(
             device_info &info,
             uint32_t timeout = SDK_TIMEOUT);
-    // //启动雷达
-    // virtual result_t start(
-    //         bool force = false,
-    //         uint32_t timeout = SDK_TIMEOUT);
-    // //停止雷达
-    // virtual result_t stop();
+    //启动雷达
+    virtual result_t start(
+             bool force = false,
+             uint32_t timeout = SDK_TIMEOUT);
+    //停止雷达
+    virtual result_t stop();
     /*!
   * @brief 获取激光数据 \n
   * @param[in] nodebuffer 激光点信息
